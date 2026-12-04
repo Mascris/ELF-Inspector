@@ -55,6 +55,37 @@ void print_flag(uint64_t flag){
   putchar(flag & SHF_EXECINSTR ? 'X' : '-');
 }
 
+void dump_section(FILE *file, Elf64_Shdr shdr, const char *name){
+  if (shdr.sh_type == SHT_NOBITS || shdr.sh_size == 0) {
+    fprintf(stderr, "Section '%s' has no data to dump\n",name);
+    return ;
+  }
+  unsigned char *data = malloc(shdr.sh_size);
+  fseek(file, shdr.sh_offset, SEEK_SET);
+  fread(data, 1, shdr.sh_size, file);
+
+  printf("\nReadelf -x of section: %s\n",name);
+
+  for (uint64_t offset = 0; offset < shdr.sh_size; offset+=16 ) {
+    printf(" 0x%08" PRIx64 ": ", shdr.sh_offset + offset);
+    for (int j = 0; j < 16; j++) {
+      if (offset + j < shdr.sh_size)
+        printf("%02x ",data[offset + j]);
+      else
+        printf(" ");
+  }
+    printf(" |");
+    for (int j = 0; j < 16; j++) {
+      if (offset + j < shdr.sh_size) {
+        unsigned char c = data[offset + j];
+        printf("%c",isprint(c) ? c : '.');
+      }
+    }
+    printf("|\n");
+  }
+    free(data);
+}
+
 int main(int argc, char *argv[]){
   int result;
 
@@ -62,6 +93,9 @@ int main(int argc, char *argv[]){
     fprintf(stderr, "Usage: %s <file>\n",argv[0]);
     return 1;
   }
+
+  char *targ_section = (argc < 3) ? argv[2] :NULL;
+  int target_indx = -1;
 
   FILE *file = fopen(argv[1], "rb");
   if (file == NULL){
@@ -128,6 +162,7 @@ int main(int argc, char *argv[]){
   printf("\n Section Headers: \n");
 
   Elf64_Shdr shdrs[ehdr.e_shnum];
+  int rodota_idx = -1;
   fseek(file, ehdr.e_shoff, SEEK_SET);
   fread(shdrs, sizeof(Elf64_Shdr), ehdr.e_shnum, file);
 
@@ -152,37 +187,16 @@ int main(int argc, char *argv[]){
     printf("\n");
 
     if (strcmp(name, ".rodata") == 0) {
-      printf("\npreview for .rodata: \n");
-
       if (shdrs[i].sh_type == SHT_NOBITS) {
         fprintf(stderr, "This section is empty canont dump it");
-        exit(0);
+        exit(1);
       }
-      unsigned char *data = malloc(shdrs[i].sh_size);
-      fseek(file, shdrs[i].sh_offset, SEEK_SET);
-      fread(data, 1, shdrs[i].sh_size, file);
-      for (uint64_t offset = 0; offset < shdrs[i].sh_size; offset+=16) {
-        printf("  0x%08"PRIx64": ", shdrs[i].sh_offset + offset);
-        for (int j = 0; j < 16; j++) {
-          if (offset + j < shdrs[i].sh_size) {
-            printf("%02x ",data[offset + j]);
-          }
-          else {
-            printf("  ");
-          }
-        }
-        printf(" |");
-        for (int j = 0; j < 16; j++) {
-          if (offset + j < shdrs[i].sh_size) {
-            unsigned char c = data[offset + j];
-            printf("%c",isprint(c) ? c : '.');
-          }
-        }
-        printf("|\n");
-      }
-      free(data);
+      rodota_idx = 1;
     }
   }
+
+  dump_section(file, shdrs[rodota_idx], "text");
+  dump_section(file, shdrs[rodota_idx], ".rodata");
 
   free(shstrtab);
   fclose(file);
