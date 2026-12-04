@@ -1,3 +1,4 @@
+#include <ctype.h>
 #include <elf.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -149,12 +150,39 @@ int main(int argc, char *argv[]){
             i, name, shdrs[i].sh_offset, shdrs[i].sh_size);
     print_flag(shdrs[i].sh_flags);
     printf("\n");
+
+    if (strcmp(name, ".rodata") == 0) {
+      printf("\npreview for .rodata: \n");
+
+      if (shdrs[i].sh_type == SHT_NOBITS) {
+        fprintf(stderr, "This section is empty canont dump it");
+        exit(0);
+      }
+      unsigned char *data = malloc(shdrs[i].sh_size);
+      fseek(file, shdrs[i].sh_offset, SEEK_SET);
+      fread(data, 1, shdrs[i].sh_size, file);
+      for (uint64_t offset = 0; offset < shdrs[i].sh_size; offset+=16) {
+        printf("  0x%08"PRIx64": ", shdrs[i].sh_offset + offset);
+        for (int j = 0; j < 16; j++) {
+          if (offset + j < shdrs[i].sh_size) {
+            printf("%02x ",data[offset + j]);
+          }
+          else {
+            printf("  ");
+          }
+        }
+        printf(" |");
+        for (int j = 0; j < 16; j++) {
+          if (offset + j < shdrs[i].sh_size) {
+            unsigned char c = data[offset + j];
+            printf("%c",isprint(c) ? c : '.');
+          }
+        }
+        printf("|\n");
+      }
+      free(data);
+    }
   }
-
-  //Hexdump Like for .rodata for now
-  printf("\nHexdump-Like:\n");
-
-
 
   free(shstrtab);
   fclose(file);
