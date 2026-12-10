@@ -72,7 +72,7 @@ void dump_section(FILE *file, Elf64_Shdr shdr, const char *name){
       if (offset + j < shdr.sh_size)
         printf("%02x ",data[offset + j]);
       else
-        printf(" ");
+        printf("   ");
   }
     printf(" |");
     for (int j = 0; j < 16; j++) {
@@ -94,7 +94,7 @@ int main(int argc, char *argv[]){
     return 1;
   }
 
-  char *targ_section = (argc < 3) ? argv[2] :NULL;
+  char *targ_section = (argc >= 3) ? argv[2] :NULL;
   int target_indx = -1;
 
   FILE *file = fopen(argv[1], "rb");
@@ -162,7 +162,6 @@ int main(int argc, char *argv[]){
   printf("\n Section Headers: \n");
 
   Elf64_Shdr shdrs[ehdr.e_shnum];
-  int rodota_idx = -1;
   fseek(file, ehdr.e_shoff, SEEK_SET);
   fread(shdrs, sizeof(Elf64_Shdr), ehdr.e_shnum, file);
 
@@ -185,18 +184,17 @@ int main(int argc, char *argv[]){
             i, name, shdrs[i].sh_offset, shdrs[i].sh_size);
     print_flag(shdrs[i].sh_flags);
     printf("\n");
-
-    if (strcmp(name, ".rodata") == 0) {
-      if (shdrs[i].sh_type == SHT_NOBITS) {
-        fprintf(stderr, "This section is empty canont dump it");
-        exit(1);
-      }
-      rodota_idx = 1;
-    }
+  if (targ_section != NULL && strcmp(name, targ_section) == 0)
+    target_indx = i;
   }
 
-  dump_section(file, shdrs[rodota_idx], "text");
-  dump_section(file, shdrs[rodota_idx], ".rodata");
+
+  if (target_indx != -1) {
+    dump_section(file, shdrs[target_indx], targ_section);
+  }
+  else if (targ_section != NULL) {
+    fprintf(stderr, "\nSection %s not found\n",targ_section);
+  }
 
   free(shstrtab);
   fclose(file);
